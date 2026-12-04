@@ -1,0 +1,1437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CamPDF Scan — Photo &amp; Document to PDF Scanner</title>
+  <meta name="theme-color" content="#4f46e5" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.json" />
+
+  <!-- Load Inter font and Tailwind CSS -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load jsPDF for real multi-page PDF generation -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'media',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#4f46e5',
+              600: '#4338ca',
+              700: '#3730a3',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Smooth scrolling and subtle custom scrollbar for horizontal strips */
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    /* Document paper shadow & subtle grid */
+    .doc-sheet {
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 4px 10px -2px rgba(15, 23, 42, 0.06);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col selection:bg-indigo-500 selection:text-white">
+
+  <!-- Top Mobile-First App Bar -->
+  <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <!-- App Logo SVG -->
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-600 via-blue-600 to-cyan-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/20 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">CamPDF Scan</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+              Play Store Ready
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 truncate">
+            Camera &amp; Photo to PDF Scanner • <span class="font-medium text-indigo-600 dark:text-indigo-400">कैमरा से PDF बनाएं</span>
+          </p>
+        </div>
+      </div>
+
+      <!-- Page Count Pill & Quick PDF Action -->
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="headerPageBadge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/80 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60">
+          0 Pages
+        </span>
+        <button
+          id="topExportBtn"
+          type="button"
+          onclick="openPdfPreviewModal()"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white shadow-sm transition disabled:opacity-40 disabled:pointer-events-none"
+          disabled
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          <span>PDF</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs (Scan & Pages / Play Store Info) -->
+    <div class="max-w-3xl mx-auto px-4 flex gap-2 pb-2.5">
+      <button
+        id="tabScanBtn"
+        type="button"
+        onclick="switchTab('scan')"
+        class="flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition bg-indigo-600 text-white shadow-sm"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span>Scan &amp; PDF (स्कैन करें)</span>
+      </button>
+      <button
+        id="tabPlayStoreBtn"
+        type="button"
+        onclick="switchTab('playstore')"
+        class="flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span>Play Store Checklist (प्ले स्टोर गाइड)</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Inline Toast / Notification Banner (Never uses alert()) -->
+  <div id="statusToast" class="fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 hidden max-w-md w-[92%] pointer-events-none">
+    <div id="statusToastInner" class="px-4 py-3 rounded-2xl shadow-xl border text-xs sm:text-sm font-medium flex items-center gap-2.5 bg-slate-900 text-white border-slate-700 dark:bg-white dark:text-slate-900 dark:border-slate-200">
+      <span id="statusToastIcon" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+      <span id="statusToastText">Ready</span>
+    </div>
+  </div>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-3xl w-full mx-auto px-4 py-5 pb-24">
+
+    <!-- ==================== TAB 1: SCAN & PDF WORKSPACE ==================== -->
+    <section id="scanTabSection" class="space-y-5">
+
+      <!-- Camera Capture & Import Card -->
+      <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+              1. Camera Capture या Photo Upload
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Live camera से photo लें, gallery से file चुनें, या demo sample pages जोड़ें।
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button
+              id="toggleCameraBtn"
+              type="button"
+              onclick="toggleCamera()"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white transition shadow-sm"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              <span id="toggleCameraLabel">Start Camera</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Live Camera Viewfinder Box (Shown when camera is active or as clean fallback box) -->
+        <div id="cameraContainer" class="hidden relative rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 aspect-[4/3] sm:aspect-[16/10] flex items-center justify-center">
+          <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+          <!-- Document Framing Overlay Guide -->
+          <div class="pointer-events-none absolute inset-4 sm:inset-8 border-2 border-dashed border-white/60 rounded-xl flex flex-col justify-between p-2">
+            <div class="flex justify-between">
+              <span class="w-4 h-4 border-t-4 border-l-4 border-indigo-400 rounded-tl-md"></span>
+              <span class="w-4 h-4 border-t-4 border-r-4 border-indigo-400 rounded-tr-md"></span>
+            </div>
+            <div class="text-center">
+              <span class="inline-block px-3 py-1 rounded-full bg-black/60 backdrop-blur-sm text-[11px] text-white font-medium">
+                Align Document inside frame • दस्तावेज़ फ्रेम में रखें
+              </span>
+            </div>
+            <div class="flex justify-between">
+              <span class="w-4 h-4 border-b-4 border-l-4 border-indigo-400 rounded-bl-md"></span>
+              <span class="w-4 h-4 border-b-4 border-r-4 border-indigo-400 rounded-br-md"></span>
+            </div>
+          </div>
+
+          <!-- Camera Controls Overlay -->
+          <div class="absolute bottom-3 inset-x-3 flex items-center justify-between gap-2">
+            <button
+              id="switchFacingBtn"
+              type="button"
+              onclick="switchCameraFacing()"
+              class="p-2.5 rounded-full bg-slate-900/80 hover:bg-slate-800 text-white border border-white/15 backdrop-blur-sm transition"
+              title="Switch Camera"
+            >
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              onclick="captureFromCamera()"
+              class="px-5 py-2.5 rounded-full bg-white hover:bg-slate-100 active:scale-95 text-slate-900 font-bold text-xs sm:text-sm shadow-lg flex items-center gap-2 transition"
+            >
+              <span class="w-3.5 h-3.5 rounded-full bg-rose-600 animate-pulse"></span>
+              <span>Snap Photo (फोटो खींचें)</span>
+            </button>
+
+            <button
+              type="button"
+              onclick="stopCamera()"
+              class="p-2.5 rounded-full bg-rose-600/90 hover:bg-rose-600 text-white backdrop-blur-sm transition"
+              title="Close Camera"
+            >
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Camera Fallback Notice (Visible when camera unavailable or permission denied) -->
+        <div id="cameraFallbackNotice" class="hidden rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 p-3.5 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
+          <svg class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+          <div>
+            <p id="cameraFallbackMessage" class="font-semibold">Camera preview unavailable in this browser/frame.</p>
+            <p class="mt-0.5 opacity-90">आप नीचे <strong>Upload Photos</strong> से gallery images चुन सकते हैं या <strong>Add Sample Docs</strong> से तुरंत test कर सकते हैं।</p>
+          </div>
+        </div>
+
+        <!-- Upload & Sample Action Buttons -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label class="cursor-pointer flex items-center justify-center gap-2 p-3.5 rounded-2xl border-2 border-dashed border-indigo-300 dark:border-indigo-700 hover:border-indigo-500 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/30 transition text-center">
+            <input
+              id="fileUploadInput"
+              type="file"
+              accept="image/*"
+              multiple
+              class="hidden"
+              onchange="handleFileUpload(event)"
+            />
+            <svg class="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            <span class="text-xs sm:text-sm font-semibold text-indigo-700 dark:text-indigo-300">
+              Upload Photos / Gallery (फोटो चुनें)
+            </span>
+          </label>
+
+          <button
+            type="button"
+            onclick="addSampleDocumentPages()"
+            class="flex items-center justify-center gap-2 p-3.5 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-xs sm:text-sm transition active:scale-[0.99]"
+          >
+            <svg class="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>Add Sample Pages (डेमो पेज जोड़ें)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Scan Filter Mode & Active Page Editor Card -->
+      <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+              2. Scan Filter &amp; Page Editor (फ़िल्टर और पेज एडिट)
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Selected page पर filter, rotation, या order बदलें।
+            </p>
+          </div>
+          <span id="activePageIndicator" class="text-xs font-semibold text-slate-500 dark:text-slate-400">
+            No page selected
+          </span>
+        </div>
+
+        <!-- Filter Mode Selector Pills -->
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+            Scan Filter Mode (स्कैन मोड)
+          </label>
+          <div id="filterButtonsContainer" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <button
+              type="button"
+              data-filter="original"
+              onclick="setActivePageFilter('original')"
+              class="filter-btn px-3 py-2.5 rounded-xl text-xs font-semibold border transition text-left"
+            >
+              <div class="font-bold">Original</div>
+              <div class="text-[11px] opacity-75">असली रंग</div>
+            </button>
+            <button
+              type="button"
+              data-filter="bw"
+              onclick="setActivePageFilter('bw')"
+              class="filter-btn px-3 py-2.5 rounded-xl text-xs font-semibold border transition text-left"
+            >
+              <div class="font-bold">Document B&amp;W</div>
+              <div class="text-[11px] opacity-75">साफ़ ब्लैक &amp; व्हाइट</div>
+            </button>
+            <button
+              type="button"
+              data-filter="magic"
+              onclick="setActivePageFilter('magic')"
+              class="filter-btn px-3 py-2.5 rounded-xl text-xs font-semibold border transition text-left"
+            >
+              <div class="font-bold">Magic Scan</div>
+              <div class="text-[11px] opacity-75">तेज़ कॉन्ट्रास्ट</div>
+            </button>
+            <button
+              type="button"
+              data-filter="grayscale"
+              onclick="setActivePageFilter('grayscale')"
+              class="filter-btn px-3 py-2.5 rounded-xl text-xs font-semibold border transition text-left"
+            >
+              <div class="font-bold">Warm Grayscale</div>
+              <div class="text-[11px] opacity-75">सॉफ्ट ग्रे स्केल</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Selected Page Preview Canvas Area -->
+        <div id="selectedPageStage" class="rounded-2xl bg-slate-100 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 p-4 min-h-[260px] flex flex-col items-center justify-center">
+          <div id="emptyStagePlaceholder" class="text-center py-6 space-y-2 max-w-xs">
+            <div class="w-12 h-12 rounded-2xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 mx-auto flex items-center justify-center">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+              </svg>
+            </div>
+            <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">अभी कोई पेज नहीं है</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              ऊपर से फोटो खींचें, gallery से upload करें, या "Add Sample Pages" दबाएं।
+            </p>
+          </div>
+
+          <div id="activePagePreviewWrapper" class="hidden w-full flex flex-col items-center gap-3">
+            <div class="relative max-h-[340px] w-full flex items-center justify-center overflow-hidden rounded-xl bg-white dark:bg-slate-900 p-2 doc-sheet">
+              <canvas id="activePageCanvas" class="max-h-[320px] max-w-full w-auto h-auto rounded-lg object-contain"></canvas>
+            </div>
+
+            <!-- Page Manipulation Toolbar (Rotate Left, Rotate Right, Move Left, Move Right, Delete) -->
+            <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onclick="rotateSelectedPage(-90)"
+                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                </svg>
+                <span>Rotate Left</span>
+              </button>
+              <button
+                type="button"
+                onclick="rotateSelectedPage(90)"
+                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a8 8 0 00-8 8v2m18-10l-6 6m6-6l-6-6" />
+                </svg>
+                <span>Rotate Right</span>
+              </button>
+              <button
+                type="button"
+                onclick="moveSelectedPage(-1)"
+                class="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition"
+                title="Move earlier"
+              >
+                <span>← Prev</span>
+              </button>
+              <button
+                type="button"
+                onclick="moveSelectedPage(1)"
+                class="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition"
+                title="Move later"
+              >
+                <span>Next →</span>
+              </button>
+              <button
+                type="button"
+                onclick="deleteSelectedPage()"
+                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:hover:bg-rose-950 dark:text-rose-300 border border-rose-200 dark:border-rose-800/70 transition"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+                <span>Delete (हटाएं)</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Multi-Page Queue Strip -->
+      <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+              3. Multi-Page Queue (<span id="queueCountText">0</span> Pages)
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              किसी भी पेज पर tap करके edit करें या क्रम बदलें।
+            </p>
+          </div>
+          <button
+            id="clearAllPagesBtn"
+            type="button"
+            onclick="clearAllPages()"
+            class="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline disabled:opacity-40 disabled:pointer-events-none"
+            disabled
+          >
+            Clear All
+          </button>
+        </div>
+
+        <div id="pageQueueList" class="flex gap-3 overflow-x-auto no-scrollbar pb-2 min-h-[112px] items-center">
+          <p id="emptyQueueText" class="text-xs text-slate-400 dark:text-slate-500 italic py-4">
+            Pages added will appear here in sequence (Page 1, Page 2, ...).
+          </p>
+        </div>
+      </div>
+
+      <!-- PDF Export & Live Preview Card -->
+      <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div class="flex-1">
+            <label for="pdfFileNameInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+              PDF File Name (फ़ाइल का नाम)
+            </label>
+            <div class="flex items-center rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 focus-within:ring-2 focus-within:ring-indigo-500">
+              <input
+                id="pdfFileNameInput"
+                type="text"
+                value="CamPDF_Document_Scan"
+                placeholder="Enter PDF name..."
+                class="w-full bg-transparent text-sm font-medium focus:outline-none text-slate-900 dark:text-white"
+              />
+              <span class="text-xs font-semibold text-slate-400 ml-2">.pdf</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2.5">
+            <button
+              id="previewPdfBtn"
+              type="button"
+              onclick="openPdfPreviewModal()"
+              class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 transition disabled:opacity-40 disabled:pointer-events-none"
+              disabled
+            >
+              <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+              </svg>
+              <span>Live PDF Preview</span>
+            </button>
+
+            <button
+              id="downloadPdfBtn"
+              type="button"
+              onclick="downloadMultiPagePdf()"
+              class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white shadow-md shadow-indigo-500/20 transition disabled:opacity-40 disabled:pointer-events-none"
+              disabled
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              <span>Download PDF</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ==================== TAB 2: PLAY STORE READINESS & APP INFO ==================== -->
+    <section id="playStoreTabSection" class="hidden space-y-5">
+
+      <!-- Store Listing Metadata Card -->
+      <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-4">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 mb-1.5">
+              Google Play Console Blueprint
+            </span>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+              App Identity &amp; Store Listing Info
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Play Store listing भरने के लिए तैयार नाम, short description, और details।
+            </p>
+          </div>
+          <button
+            type="button"
+            onclick="copyStoreListingSummary()"
+            class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            <span>Copy Info</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
+          <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">App Name (≤ 30 chars)</span>
+            <p class="font-bold text-slate-900 dark:text-white mt-1">CamPDF Scan: Photo to PDF</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Category</span>
+            <p class="font-bold text-slate-900 dark:text-white mt-1">Productivity / Tools</p>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800 space-y-1">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Short Description (≤ 80 chars)</span>
+          <p class="text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200">
+            Scan documents &amp; photos with camera, apply B&amp;W or Magic filters, make multi-page PDF.
+          </p>
+          <p class="text-xs text-indigo-600 dark:text-indigo-400">
+            हिंदी: कैमरा से दस्तावेज़ या फोटो स्कैन करें, फ़िल्टर लगाएं और तुरंत PDF फाइल बनाएं।
+          </p>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Full Store Description Draft</span>
+          <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            <strong>CamPDF Scan</strong> turns your phone camera and gallery photos into crisp, shareable PDF documents. Capture receipts, notes, IDs, or assignments, enhance readability with Document B&amp;W, Magic Scan, or Warm Grayscale filters, reorder or rotate pages, preview your PDF, and export in seconds.
+          </p>
+        </div>
+      </div>
+
+      <!-- Android Permissions & Privacy Declaration Card -->
+      <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3">
+        <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+          Required Permissions &amp; Data Safety (अनुमतियाँ और डेटा सुरक्षा)
+        </h3>
+        <ul class="space-y-2.5 text-xs sm:text-sm">
+          <li class="flex items-start gap-2.5 p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60">
+            <span class="mt-0.5 w-5 h-5 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-bold shrink-0">1</span>
+            <div>
+              <p class="font-semibold text-slate-900 dark:text-white">CAMERA Permission (<code class="text-xs">android.permission.CAMERA</code>)</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400">केवल user द्वारा document/photo capture करने पर camera खोलने के लिए।</p>
+            </div>
+          </li>
+          <li class="flex items-start gap-2.5 p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60">
+            <span class="mt-0.5 w-5 h-5 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-bold shrink-0">2</span>
+            <div>
+              <p class="font-semibold text-slate-900 dark:text-white">Photo Picker / Media Access</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Gallery से चुनी हुई images को PDF में बदलने के लिए। Android Photo Picker इस्तेमाल करना Play Store के लिए सबसे सुरक्षित है।</p>
+            </div>
+          </li>
+          <li class="flex items-start gap-2.5 p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60">
+            <span class="mt-0.5 w-5 h-5 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-bold shrink-0">3</span>
+            <div>
+              <p class="font-semibold text-slate-900 dark:text-white">Privacy Policy URL (अनिवार्य)</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Play Console में एक valid Privacy Policy link देना ज़रूरी है, जिसमें स्पष्ट हो कि scans/PDFs user के device पर process होते हैं।</p>
+            </div>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Interactive Play Store Readiness Checklist -->
+      <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+              Play Store Release Checklist
+            </h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              अपनी तैयारी track करने के लिए items tick करें।
+            </p>
+          </div>
+          <span id="checklistProgressBadge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+            0 / 6 Done
+          </span>
+        </div>
+
+        <div id="checklistItems" class="space-y-2">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- Release Tips Card -->
+      <div class="bg-gradient-to-br from-indigo-600 to-blue-700 rounded-3xl p-4 sm:p-5 text-white shadow-md space-y-2">
+        <h3 class="text-sm sm:text-base font-bold flex items-center gap-2">
+          <span>💡 Play Store Upload &amp; Rejection Avoid Tips</span>
+        </h3>
+        <ul class="text-xs sm:text-sm text-indigo-50 space-y-1.5 list-disc pl-4">
+          <li><strong>AAB Format:</strong> Google Play पर APK के बजाय signed Android App Bundle (<code>.aab</code>) upload करें और target SDK latest Android version रखें।</li>
+          <li><strong>Testing Track:</strong> नए developer accounts के लिए Closed Testing requirements और Data Safety form को ध्यान से भरें ताकि review delay न हो।</li>
+          <li><strong>Screenshots &amp; Icon:</strong> 512×512 px high-res app icon और real phone screenshots (camera scan, filter preview, multi-page PDF) तैयार रखें।</li>
+        </ul>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- Live PDF Preview Modal -->
+  <div id="pdfPreviewModal" class="fixed inset-0 z-50 hidden bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-2xl max-h-[90vh] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden">
+      <div class="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+            Live Multi-Page PDF Preview
+          </h3>
+          <p id="modalPdfMeta" class="text-xs text-slate-500 dark:text-slate-400">
+            0 pages • A4 Layout
+          </p>
+        </div>
+        <button
+          type="button"
+          onclick="closePdfPreviewModal()"
+          class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition"
+          aria-label="Close preview"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="pdfPreviewPagesContainer" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 bg-slate-100 dark:bg-slate-950">
+        <!-- Rendered A4 page previews injected here -->
+      </div>
+
+      <div class="px-4 sm:px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-end gap-2.5">
+        <button
+          type="button"
+          onclick="closePdfPreviewModal()"
+          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition"
+        >
+          Close
+        </button>
+        <button
+          type="button"
+          onclick="downloadMultiPagePdf()"
+          class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span>Download PDF</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden canvas used for capturing camera frames and processing filters -->
+  <canvas id="processingCanvas" class="hidden"></canvas>
+
+  <script>
+    /**
+     * CamPDF Scan Application State & Logic
+     * Manages scanned/uploaded pages, filter modes, rotation/reordering,
+     * camera capture with fallback, live PDF preview, jsPDF export, and Play Store checklist.
+     */
+
+    const FILTER_MODES = {
+      original: { label: 'Original', hindi: 'असली रंग' },
+      bw: { label: 'Document B&W', hindi: 'साफ़ ब्लैक & व्हाइट' },
+      magic: { label: 'Magic Scan', hindi: 'तेज़ कॉन्ट्रास्ट' },
+      grayscale: { label: 'Warm Grayscale', hindi: 'सॉफ्ट ग्रे स्केल' }
+    };
+
+    const PLAY_STORE_CHECKLIST = [
+      { id: 'icon', title: 'App Icon (512×512 px) & Adaptive Icon तैयार हैं', desc: 'Clean, non-text or minimal badge icon for home screen & Play Store.' },
+      { id: 'screenshots', title: 'Phone Screenshots (कम से कम 2–8) तैयार हैं', desc: 'Show camera capture, filter enhancement, and multi-page PDF output.' },
+      { id: 'privacy', title: 'Privacy Policy URL live और accessible है', desc: 'Explains how camera photos and PDF files stay on user device.' },
+      { id: 'datasafety', title: 'Play Console Data Safety Form पूरा भरा है', desc: 'Accurately declare camera/photo usage and whether data leaves the device.' },
+      { id: 'aab', title: 'Signed Android App Bundle (.aab) build तैयार है', desc: 'Tested on real Android phones with camera & gallery picker.' },
+      { id: 'testing', title: 'Closed / Internal Testing track plan तैयार है', desc: 'Ready to invite testers and verify permissions before production rollout.' }
+    ];
+
+    const appState = {
+      pages: [], // { id, name, dataUrl, filter, rotation }
+      selectedPageId: null,
+      cameraStream: null,
+      facingMode: 'environment',
+      checkedItems: new Set()
+    };
+
+    // Toast notification helper (replaces alert/confirm)
+    let toastTimer = null;
+    function showToast(message, type = 'info') {
+      const toast = document.getElementById('statusToast');
+      const inner = document.getElementById('statusToastInner');
+      const icon = document.getElementById('statusToastIcon');
+      const text = document.getElementById('statusToastText');
+
+      text.textContent = message;
+      icon.className = 'w-2 h-2 rounded-full shrink-0 ' + (
+        type === 'error' ? 'bg-rose-400' :
+        type === 'success' ? 'bg-emerald-400' : 'bg-indigo-400'
+      );
+
+      toast.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 3200);
+    }
+
+    // Tab switching between Scan workspace and Play Store checklist
+    function switchTab(tabName) {
+      const scanSection = document.getElementById('scanTabSection');
+      const playStoreSection = document.getElementById('playStoreTabSection');
+      const tabScanBtn = document.getElementById('tabScanBtn');
+      const tabPlayStoreBtn = document.getElementById('tabPlayStoreBtn');
+
+      const activeClasses = ['bg-indigo-600', 'text-white', 'shadow-sm'];
+      const inactiveClasses = ['bg-slate-100', 'text-slate-700', 'hover:bg-slate-200', 'dark:bg-slate-800', 'dark:text-slate-300', 'dark:hover:bg-slate-700'];
+
+      if (tabName === 'scan') {
+        scanSection.classList.remove('hidden');
+        playStoreSection.classList.add('hidden');
+        tabScanBtn.classList.remove(...inactiveClasses);
+        tabScanBtn.classList.add(...activeClasses);
+        tabPlayStoreBtn.classList.remove(...activeClasses);
+        tabPlayStoreBtn.classList.add(...inactiveClasses);
+      } else {
+        scanSection.classList.add('hidden');
+        playStoreSection.classList.remove('hidden');
+        tabPlayStoreBtn.classList.remove(...inactiveClasses);
+        tabPlayStoreBtn.classList.add(...activeClasses);
+        tabScanBtn.classList.remove(...activeClasses);
+        tabScanBtn.classList.add(...inactiveClasses);
+        stopCamera();
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // ==================== CAMERA CAPTURE WITH FALLBACK ====================
+
+    async function toggleCamera() {
+      if (appState.cameraStream) {
+        stopCamera();
+      } else {
+        await startCamera();
+      }
+    }
+
+    async function startCamera() {
+      const fallbackBox = document.getElementById('cameraFallbackNotice');
+      const fallbackMsg = document.getElementById('cameraFallbackMessage');
+      const cameraContainer = document.getElementById('cameraContainer');
+      const videoEl = document.getElementById('cameraVideo');
+      const toggleLabel = document.getElementById('toggleCameraLabel');
+
+      fallbackBox.classList.add('hidden');
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        fallbackMsg.textContent = 'Is browser या iframe में Camera API (getUserMedia) supported नहीं है।';
+        fallbackBox.classList.remove('hidden');
+        showToast('Camera unavailable — use Upload Photos or Sample Pages', 'error');
+        return;
+      }
+
+      try {
+        stopCamera();
+        const constraints = {
+          video: {
+            facingMode: { ideal: appState.facingMode },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
+        };
+
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        appState.cameraStream = stream;
+        videoEl.srcObject = stream;
+        cameraContainer.classList.remove('hidden');
+        toggleLabel.textContent = 'Stop Camera';
+        showToast('Camera started • दस्तावेज़ फ्रेम में रखें', 'success');
+      } catch (err) {
+        console.warn('Camera start error:', err);
+        let reason = 'Camera permission denied या कोई active camera नहीं मिला।';
+        if (err && err.name === 'NotAllowedError') {
+          reason = 'Camera permission block या denied है। Browser settings चेक करें या photo upload करें।';
+        } else if (err && err.name === 'NotFoundError') {
+          reason = 'इस device पर कोई camera sensor नहीं मिला।';
+        }
+        fallbackMsg.textContent = reason;
+        fallbackBox.classList.remove('hidden');
+        cameraContainer.classList.add('hidden');
+        toggleLabel.textContent = 'Start Camera';
+        showToast('Camera fallback active — Upload Photos या Sample Pages इस्तेमाल करें', 'error');
+      }
+    }
+
+    function stopCamera() {
+      if (appState.cameraStream) {
+        appState.cameraStream.getTracks().forEach(track => track.stop());
+        appState.cameraStream = null;
+      }
+      const videoEl = document.getElementById('cameraVideo');
+      if (videoEl) {
+        videoEl.srcObject = null;
+      }
+      document.getElementById('cameraContainer').classList.add('hidden');
+      document.getElementById('toggleCameraLabel').textContent = 'Start Camera';
+    }
+
+    async function switchCameraFacing() {
+      appState.facingMode = appState.facingMode === 'environment' ? 'user' : 'environment';
+      if (appState.cameraStream) {
+        await startCamera();
+      }
+    }
+
+    function captureFromCamera() {
+      const videoEl = document.getElementById('cameraVideo');
+      const canvas = document.getElementById('processingCanvas');
+      if (!appState.cameraStream || !videoEl.videoWidth) {
+        showToast('Camera frame ready नहीं है', 'error');
+        return;
+      }
+
+      try {
+        canvas.width = videoEl.videoWidth;
+        canvas.height = videoEl.videoHeight;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+        addPageToQueue({
+          name: `Camera_Scan_${appState.pages.length + 1}.jpg`,
+          dataUrl,
+          filter: 'magic',
+          rotation: 0
+        });
+        showToast('Photo captured और page queue में जुड़ गई!', 'success');
+      } catch (err) {
+        console.error('Capture error:', err);
+        showToast('Photo capture करने में समस्या आई', 'error');
+      }
+    }
+
+    // ==================== FILE UPLOAD & SAMPLE DOCUMENT GENERATOR ====================
+
+    function handleFileUpload(event) {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+
+      let addedCount = 0;
+      files.forEach((file, idx) => {
+        if (!file.type.startsWith('image/')) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          addPageToQueue({
+            name: file.name || `Gallery_Image_${appState.pages.length + idx + 1}.jpg`,
+            dataUrl: e.target.result,
+            filter: 'magic',
+            rotation: 0
+          });
+          addedCount++;
+          if (addedCount === 1) {
+            showToast(`${files.length} image(s) queue में जोड़ी गईं`, 'success');
+          }
+        };
+        reader.onerror = () => {
+          showToast(`"${file.name}" load नहीं हो सकी`, 'error');
+        };
+        reader.readAsDataURL(file);
+      });
+
+      event.target.value = '';
+    }
+
+    /**
+     * Generates realistic synthetic document pages on a canvas so users can immediately
+     * test filters, rotation, reordering, live PDF preview, and PDF download without external assets.
+     */
+    function createSyntheticDocImage(pageNumber) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 794;
+      canvas.height = 1123;
+      const ctx = canvas.getContext('2d');
+
+      // Warm paper background
+      ctx.fillStyle = '#fcfbf7';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Subtle border
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(36, 36, canvas.width - 72, canvas.height - 72);
+
+      // Header banner
+      ctx.fillStyle = pageNumber === 1 ? '#1e3a8a' : '#0f766e';
+      ctx.fillRect(64, 70, canvas.width - 128, 86);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 28px Inter, sans-serif';
+      ctx.fillText(pageNumber === 1 ? 'OFFICIAL APPLICATION / FORM' : 'SUPPORTING DOCUMENT & RECEIPT', 90, 112);
+      ctx.font = '16px Inter, sans-serif';
+      ctx.fillText(`CamPDF Scan Demo — Page ${pageNumber} • Date: ${new Date().toLocaleDateString('en-IN')}`, 90, 140);
+
+      // Body lines simulating text & form fields
+      ctx.fillStyle = '#1e293b';
+      ctx.font = 'bold 20px Inter, sans-serif';
+      ctx.fillText('Applicant / Document Details:', 72, 210);
+
+      ctx.font = '17px Inter, sans-serif';
+      ctx.fillStyle = '#334155';
+      const lines = [
+        '1. Full Name (पूरा नाम): Aarav Kumar Sharma',
+        '2. Reference ID: CMPDF-2026-0849',
+        '3. Purpose: College Admission / KYC / Office Record',
+        '4. Summary: Scanned via CamPDF Scan mobile workflow with automatic',
+        '   contrast enhancement and multi-page A4 PDF assembly.'
+      ];
+      lines.forEach((line, i) => {
+        ctx.fillText(line, 72, 250 + i * 34);
+      });
+
+      // Simulated table / receipt box
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(72, 445, canvas.width - 144, 240);
+
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(73, 446, canvas.width - 146, 44);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 16px Inter, sans-serif';
+      ctx.fillText('Item Description', 92, 474);
+      ctx.fillText('Status', 470, 474);
+      ctx.fillText('Verified', 600, 474);
+
+      const rows = [
+        ['Identity / Address Proof Copy', 'Scanned', 'OK'],
+        ['Fee / Payment Slip', 'Clear Text', 'OK'],
+        ['Signed Declaration Page', 'Aligned', 'OK']
+      ];
+      ctx.font = '16px Inter, sans-serif';
+      rows.forEach((r, idx) => {
+        const y = 522 + idx * 46;
+        ctx.fillStyle = '#1e293b';
+        ctx.fillText(r[0], 92, y);
+        ctx.fillText(r[1], 470, y);
+        ctx.fillStyle = '#15803d';
+        ctx.font = 'bold 16px Inter, sans-serif';
+        ctx.fillText(r[2], 600, y);
+        ctx.font = '16px Inter, sans-serif';
+      });
+
+      // Stamp & signature block
+      ctx.strokeStyle = '#4f46e5';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(510, 760, 190, 95);
+      ctx.fillStyle = '#4f46e5';
+      ctx.font = 'bold 15px Inter, sans-serif';
+      ctx.fillText('SCANNED WITH', 545, 792);
+      ctx.font = 'bold 20px Inter, sans-serif';
+      ctx.fillText('CamPDF Scan', 536, 822);
+      ctx.font = '12px Inter, sans-serif';
+      ctx.fillText('READY FOR PDF EXPORT', 525, 844);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = 'italic 16px Inter, sans-serif';
+      ctx.fillText('Authorized Signature: ___________________', 72, 835);
+
+      return canvas.toDataURL('image/jpeg', 0.92);
+    }
+
+    function addSampleDocumentPages() {
+      const startNum = appState.pages.length + 1;
+      addPageToQueue({
+        name: `Sample_Doc_Page_${startNum}.jpg`,
+        dataUrl: createSyntheticDocImage(startNum),
+        filter: 'magic',
+        rotation: 0
+      });
+      addPageToQueue({
+        name: `Sample_Doc_Page_${startNum + 1}.jpg`,
+        dataUrl: createSyntheticDocImage(startNum + 1),
+        filter: 'bw',
+        rotation: 0
+      });
+      showToast('2 Sample Document pages जोड़े गए!', 'success');
+    }
+
+    // ==================== QUEUE, FILTER & PAGE EDITING ====================
+
+    function addPageToQueue(pageData) {
+      const newPage = {
+        id: 'page_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        name: pageData.name,
+        dataUrl: pageData.dataUrl,
+        filter: pageData.filter || 'magic',
+        rotation: pageData.rotation || 0
+      };
+      appState.pages.push(newPage);
+      appState.selectedPageId = newPage.id;
+      renderAllWorkspaceUI();
+    }
+
+    function getSelectedPageIndex() {
+      return appState.pages.findIndex(p => p.id === appState.selectedPageId);
+    }
+
+    function selectPage(pageId) {
+      appState.selectedPageId = pageId;
+      renderAllWorkspaceUI();
+    }
+
+    function setActivePageFilter(filterKey) {
+      const idx = getSelectedPageIndex();
+      if (idx === -1) {
+        showToast('पहले कोई page select करें', 'error');
+        return;
+      }
+      appState.pages[idx].filter = filterKey;
+      renderAllWorkspaceUI();
+      showToast(`Filter: ${FILTER_MODES[filterKey].label}`, 'info');
+    }
+
+    function rotateSelectedPage(deltaDeg) {
+      const idx = getSelectedPageIndex();
+      if (idx === -1) return;
+      appState.pages[idx].rotation = (appState.pages[idx].rotation + deltaDeg + 360) % 360;
+      renderAllWorkspaceUI();
+    }
+
+    function moveSelectedPage(direction) {
+      const idx = getSelectedPageIndex();
+      if (idx === -1) return;
+      const targetIdx = idx + direction;
+      if (targetIdx < 0 || targetIdx >= appState.pages.length) {
+        showToast('Page इस दिशा में और आगे नहीं जा सकता', 'info');
+        return;
+      }
+      const [moved] = appState.pages.splice(idx, 1);
+      appState.pages.splice(targetIdx, 0, moved);
+      renderAllWorkspaceUI();
+      showToast(`Page moved to position #${targetIdx + 1}`, 'info');
+    }
+
+    function deleteSelectedPage() {
+      const idx = getSelectedPageIndex();
+      if (idx === -1) return;
+      appState.pages.splice(idx, 1);
+      if (appState.pages.length > 0) {
+        const nextIdx = Math.min(idx, appState.pages.length - 1);
+        appState.selectedPageId = appState.pages[nextIdx].id;
+      } else {
+        appState.selectedPageId = null;
+      }
+      renderAllWorkspaceUI();
+      showToast('Page हटा दिया गया', 'info');
+    }
+
+    function clearAllPages() {
+      if (!appState.pages.length) return;
+      appState.pages = [];
+      appState.selectedPageId = null;
+      renderAllWorkspaceUI();
+      showToast('सभी pages clear कर दिए गए', 'info');
+    }
+
+    /**
+     * Renders a page object (with rotation & scan filter) onto a target HTMLCanvasElement.
+     * Supports 'original', 'bw' (thresholding for crisp documents), 'magic' (contrast + brightness boost),
+     * and 'grayscale' (warm luminance grayscale).
+     */
+    function renderFilteredPageToCanvas(page, targetCanvas, maxDimension = 1100) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const rad = (page.rotation * Math.PI) / 180;
+            const sin = Math.abs(Math.sin(rad));
+            const cos = Math.abs(Math.cos(rad));
+
+            const rotatedW = img.width * cos + img.height * sin;
+            const rotatedH = img.width * sin + img.height * cos;
+
+            const scale = Math.min(1, maxDimension / Math.max(rotatedW, rotatedH));
+            const outW = Math.max(1, Math.round(rotatedW * scale));
+            const outH = Math.max(1, Math.round(rotatedH * scale));
+
+            targetCanvas.width = outW;
+            targetCanvas.height = outH;
+
+            const ctx = targetCanvas.getContext('2d');
+            ctx.save();
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, outW, outH);
+
+            ctx.translate(outW / 2, outH / 2);
+            ctx.rotate(rad);
+
+            const drawW = img.width * scale;
+            const drawH = img.height * scale;
+            ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+            ctx.restore();
+
+            if (page.filter !== 'original') {
+              const imgData = ctx.getImageData(0, 0, outW, outH);
+              const data = imgData.data;
+
+              if (page.filter === 'bw') {
+                // Document B&W: high-contrast luminance threshold for crisp text
+                for (let i = 0; i < data.length; i += 4) {
+                  const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                  const val = lum > 152 ? 255 : 22;
+                  data[i] = val;
+                  data[i + 1] = val;
+                  data[i + 2] = val;
+                }
+              } else if (page.filter === 'magic') {
+                // Magic Scan: brighten paper & boost contrast
+                const contrast = 1.38;
+                const brightness = 14;
+                const factor = (259 * (contrast * 100 + 255)) / (255 * (259 - contrast * 100));
+                for (let i = 0; i < data.length; i += 4) {
+                  for (let c = 0; c < 3; c++) {
+                    let v = factor * (data[i + c] - 128) + 128 + brightness;
+                    data[i + c] = Math.max(0, Math.min(255, v));
+                  }
+                }
+              } else if (page.filter === 'grayscale') {
+                // Warm Grayscale: subtle warm paper tone
+                for (let i = 0; i < data.length; i += 4) {
+                  const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                  data[i] = Math.min(255, gray * 1.03);
+                  data[i + 1] = Math.min(255, gray * 1.0);
+                  data[i + 2] = Math.min(255, gray * 0.94);
+                }
+              }
+
+              ctx.putImageData(imgData, 0, 0);
+            }
+
+            resolve(targetCanvas);
+          } catch (err) {
+            reject(err);
+          }
+        };
+        img.onerror = () => reject(new Error('Failed to load page image'));
+        img.src = page.dataUrl;
+      });
+    }
+
+    async function renderAllWorkspaceUI() {
+      const count = appState.pages.length;
+      document.getElementById('headerPageBadge').textContent = `${count} ${count === 1 ? 'Page' : 'Pages'}`;
+      document.getElementById('queueCountText').textContent = String(count);
+
+      const hasPages = count > 0;
+      document.getElementById('topExportBtn').disabled = !hasPages;
+      document.getElementById('previewPdfBtn').disabled = !hasPages;
+      document.getElementById('downloadPdfBtn').disabled = !hasPages;
+      document.getElementById('clearAllPagesBtn').disabled = !hasPages;
+
+      const selectedIdx = getSelectedPageIndex();
+      const selectedPage = selectedIdx !== -1 ? appState.pages[selectedIdx] : null;
+
+      // Update filter button active styling
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        const fKey = btn.getAttribute('data-filter');
+        const isActive = selectedPage && selectedPage.filter === fKey;
+        btn.className = 'filter-btn px-3 py-2.5 rounded-xl text-xs font-semibold border transition text-left ' + (
+          isActive
+            ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+            : 'bg-slate-50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-400'
+        );
+      });
+
+      // Update selected page canvas & indicator
+      const emptyPlaceholder = document.getElementById('emptyStagePlaceholder');
+      const activeWrapper = document.getElementById('activePagePreviewWrapper');
+      const indicator = document.getElementById('activePageIndicator');
+
+      if (!selectedPage) {
+        indicator.textContent = 'No page selected';
+        emptyPlaceholder.classList.remove('hidden');
+        activeWrapper.classList.add('hidden');
+      } else {
+        indicator.textContent = `Page ${selectedIdx + 1} of ${count} • ${FILTER_MODES[selectedPage.filter].label} • ${selectedPage.rotation}°`;
+        emptyPlaceholder.classList.add('hidden');
+        activeWrapper.classList.remove('hidden');
+        const activeCanvas = document.getElementById('activePageCanvas');
+        await renderFilteredPageToCanvas(selectedPage, activeCanvas, 900);
+      }
+
+      // Render horizontal queue thumbnails
+      const queueList = document.getElementById('pageQueueList');
+      queueList.innerHTML = '';
+
+      if (!hasPages) {
+        const p = document.createElement('p');
+        p.className = 'text-xs text-slate-400 dark:text-slate-500 italic py-4';
+        p.textContent = 'Pages added will appear here in sequence (Page 1, Page 2, ...).';
+        queueList.appendChild(p);
+      } else {
+        for (let i = 0; i < appState.pages.length; i++) {
+          const page = appState.pages[i];
+          const isSelected = page.id === appState.selectedPageId;
+
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.onclick = () => selectPage(page.id);
+          card.className = 'group relative shrink-0 w-24 rounded-2xl p-1.5 border text-left transition ' + (
+            isSelected
+              ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/40 ring-2 ring-indigo-500/30'
+              : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 hover:border-indigo-300'
+          );
+
+          const thumbCanvas = document.createElement('canvas');
+          thumbCanvas.className = 'w-full h-24 object-cover rounded-xl bg-white';
+          await renderFilteredPageToCanvas(page, thumbCanvas, 220);
+
+          const badge = document.createElement('div');
+          badge.className = 'mt-1.5 flex items-center justify-between text-[11px] font-bold px-0.5';
+          badge.innerHTML = `<span class="text-slate-800 dark:text-slate-200">#${i + 1}</span><span class="text-[10px] font-medium text-indigo-600 dark:text-indigo-400 truncate max-w-[54px]">${page.filter}</span>`;
+
+          card.appendChild(thumbCanvas);
+          card.appendChild(badge);
+          queueList.appendChild(card);
+        }
+      }
+    }
+
+    // ==================== LIVE PDF PREVIEW & jsPDF EXPORT ====================
+
+    async function openPdfPreviewModal() {
+      if (!appState.pages.length) {
+        showToast('पहले कम से कम 1 page जोड़ें', 'error');
+        return;
+      }
+
+      const modal = document.getElementById('pdfPreviewModal');
+      const container = document.getElementById('pdfPreviewPagesContainer');
+      const meta = document.getElementById('modalPdfMeta');
+      const fileName = getCleanPdfFileName();
+
+      meta.textContent = `${fileName}.pdf • ${appState.pages.length} ${appState.pages.length === 1 ? 'page' : 'pages'} • A4`;
+      container.innerHTML = '<p class="text-center text-xs text-slate-500 py-6">Generating live PDF page previews...</p>';
+      modal.classList.remove('hidden');
+
+      container.innerHTML = '';
+      for (let i = 0; i < appState.pages.length; i++) {
+        const page = appState.pages[i];
+        const sheet = document.createElement('div');
+        sheet.className = 'bg-white rounded-2xl p-3 sm:p-4 doc-sheet border border-slate-200 flex flex-col items-center';
+
+        const label = document.createElement('div');
+        label.className = 'w-full flex items-center justify-between text-[11px] font-semibold text-slate-500 mb-2';
+        label.innerHTML = `<span>PDF Page ${i + 1} of ${appState.pages.length}</span><span>${FILTER_MODES[page.filter].label}</span>`;
+
+        const pageCanvas = document.createElement('canvas');
+        pageCanvas.className = 'max-h-[420px] w-auto max-w-full rounded-lg border border-slate-100';
+        await renderFilteredPageToCanvas(page, pageCanvas, 900);
+
+        sheet.appendChild(label);
+        sheet.appendChild(pageCanvas);
+        container.appendChild(sheet);
+      }
+    }
+
+    function closePdfPreviewModal() {
+      document.getElementById('pdfPreviewModal').classList.add('hidden');
+    }
+
+    function getCleanPdfFileName() {
+      const raw = document.getElementById('pdfFileNameInput').value.trim() || 'CamPDF_Document_Scan';
+      return raw.replace(/[^a-zA-Z0-9_\- ]/g, '').replace(/\s+/g, '_') || 'CamPDF_Document_Scan';
+    }
+
+    async function downloadMultiPagePdf() {
+      if (!appState.pages.length) {
+        showToast('PDF बनाने के लिए कम से कम 1 page जोड़ें', 'error');
+        return;
+      }
+
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        showToast('jsPDF library load नहीं हो सकी', 'error');
+        return;
+      }
+
+      try {
+        showToast('Multi-page PDF तैयार हो रही है...', 'info');
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({
+          orientation: 'portrait',
+          unit: 'mm',
+          format: 'a4'
+        });
+
+        const pageWidth = pdf.internal.pageSize.getWidth();
+        const pageHeight = pdf.internal.pageSize.getHeight();
+        const margin = 10;
+        const usableW = pageWidth - margin * 2;
+        const usableH = pageHeight - margin * 2;
+
+        const tempCanvas = document.createElement('canvas');
+
+        for (let i = 0; i < appState.pages.length; i++) {
+          if (i > 0) {
+            pdf.addPage('a4', 'portrait');
+          }
+
+          await renderFilteredPageToCanvas(appState.pages[i], tempCanvas, 1400);
+          const imgData = tempCanvas.toDataURL('image/jpeg', 0.88);
+
+          const ratio = tempCanvas.width / tempCanvas.height;
+          let renderW = usableW;
+          let renderH = renderW / ratio;
+
+          if (renderH > usableH) {
+            renderH = usableH;
+            renderW = renderH * ratio;
+          }
+
+          const offsetX = (pageWidth - renderW) / 2;
+          const offsetY = (pageHeight - renderH) / 2;
+
+          pdf.addImage(imgData, 'JPEG', offsetX, offsetY, renderW, renderH);
+        }
+
+        const fileName = `${getCleanPdfFileName()}.pdf`;
+        if (window.AndroidBridge && typeof window.AndroidBridge.savePdfBase64 === 'function') {
+          const dataUri = pdf.output('datauristring');
+          window.AndroidBridge.savePdfBase64(dataUri, fileName);
+          showToast(`"${fileName}" Downloads folder में save हो गई!`, 'success');
+        } else {
+          pdf.save(fileName);
+          showToast(`"${fileName}" download हो गई!`, 'success');
+        }
+      } catch (err) {
+        console.error('PDF generation failed:', err);
+        showToast('PDF generate करने में error आया', 'error');
+      }
+    }
+
+    // ==================== PLAY STORE CHECKLIST & COPY HELPERS ====================
+
+    function renderPlayStoreChecklist() {
+      const container = document.getElementById('checklistItems');
+      container.innerHTML = '';
+
+      PLAY_STORE_CHECKLIST.forEach(item => {
+        const checked = appState.checkedItems.has(item.id);
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.onclick = () => {
+          if (appState.checkedItems.has(item.id)) {
+            appState.checkedItems.delete(item.id);
+          } else {
+            appState.checkedItems.add(item.id);
+          }
+          renderPlayStoreChecklist();
+        };
+        row.className = 'w-full text-left p-3 rounded-2xl border transition flex items-start gap-3 ' + (
+          checked
+            ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60'
+            : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200/80 dark:border-slate-800 hover:border-indigo-300'
+        );
+
+        const box = document.createElement('span');
+        box.className = 'mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition ' + (
+          checked
+            ? 'bg-emerald-600 border-emerald-600 text-white'
+            : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
+        );
+        box.innerHTML = checked
+          ? '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>'
+          : '';
+
+        const textWrap = document.createElement('div');
+        textWrap.innerHTML = `
+          <p class="text-xs sm:text-sm font-semibold ${checked ? 'line-through text-slate-500 dark:text-slate-400' : 'text-slate-900 dark:text-white'}">${item.title}</p>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">${item.desc}</p>
+        `;
+
+        row.appendChild(box);
+        row.appendChild(textWrap);
+        container.appendChild(row);
+      });
+
+      document.getElementById('checklistProgressBadge').textContent =
+        `${appState.checkedItems.size} / ${PLAY_STORE_CHECKLIST.length} Done`;
+    }
+
+    function copyStoreListingSummary() {
+      const summary = [
+        'App Name: CamPDF Scan: Photo to PDF',
+        'Category: Productivity',
+        'Short Description: Scan documents & photos with camera, apply B&W or Magic filters, make multi-page PDF.',
+        'Hindi Summary: कैमरा से दस्तावेज़ या फोटो स्कैन करें, फ़िल्टर लगाएं और तुरंत PDF फाइल बनाएं।'
+      ].join('\n');
+
+      const textarea = document.createElement('textarea');
+      textarea.value = summary;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'absolute';
+      textarea.style.left = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('Play Store listing info clipboard में copy हो गई!', 'success');
+      } catch (err) {
+        showToast('Copy नहीं हो सका, manually select करके copy करें', 'error');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    
+    // Register Service Worker for offline PWA / Play Store readiness
+    if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    // Initialize app on load
+    window.addEventListener('DOMContentLoaded', () => {
+      renderPlayStoreChecklist();
+      renderAllWorkspaceUI();
+    });
+  </script>
+</body>
+</html>

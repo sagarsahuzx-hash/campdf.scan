@@ -1,0 +1,18 @@
+{
+  "name": "CamPDF Scan: Photo to PDF",
+  "short_name": "CamPDF Scan",
+  "description": "Scan documents & photos with camera, apply B&W or Magic filters, and make multi-page PDF files.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#4f46e5",
+  "icons": [
+    {
+      "src": "./icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
