@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.campdf.scan",
+        "sha256_cert_fingerprints": ["83:C9:B6:0C:2F:87:FE:CE:4F:BE:57:ED:40:9F:AB:70:7E:9F:F3:FE:45:A1:3A:87:F9:CD:D6:F1:F4:09:0A:9F"]
+      }
+    }]
